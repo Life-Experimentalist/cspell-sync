@@ -41,9 +41,9 @@ You add custom words to `.vscode/settings.json` in each project. Switch to a new
 
 **Task** — Build a VS Code extension that keeps `cSpell.words` in sync across all open projects and the global dictionary, automatically and bidirectionally, with zero manual effort after install.
 
-**Action** — Developed a lightweight extension that activates on startup, reads from four sources (project settings, custom dictionaries, language-specific settings, `combined.txt` drop files), and merges them into `cSpell.userWords` globally. Added a debounced file watcher on `.vscode/settings.json` so new words sync within one second of being added. Bidirectional sync pushes global words back to projects via keyboard shortcut or automatically. The entire extension bundles to a single ~30 KB JS file with zero runtime dependencies.
+**Action** — Developed a lightweight extension that activates on startup, reads from four sources (project settings, custom dictionaries, language-specific settings, `combined.txt` drop files), and merges them into `cSpell.userWords` globally. Added a file watcher on `.vscode/settings.json` with a fixed one-second debounce, so new words sync a second after the file is saved. Bidirectional sync pushes global words back to projects via keyboard shortcut or automatically. The entire extension bundles to a single ~19 KB minified JS file with zero runtime dependencies.
 
-**Result** — Open any project and your full vocabulary is instantly available. Custom words added in one project propagate globally within one second. Zero red squiggles on known terms across all projects, with a status bar indicator and optional output-channel logging for transparency.
+**Result** — Open any project and your full vocabulary is instantly available. Custom words added in one project propagate globally a second after the settings file is saved. Zero red squiggles on known terms across all projects, with a status bar indicator and optional output-channel logging for transparency.
 
 ---
 
@@ -51,7 +51,7 @@ You add custom words to `.vscode/settings.json` in each project. Switch to a new
 
 - Accomplished **zero red squiggles on first project open** by syncing all project dictionaries to the global `cSpell.userWords` on startup, as measured by deduplication and alphabetical merge of the word list, by reading from four configurable sources in parallel per workspace folder.
 - Built **bidirectional sync between global dictionary and project settings**, as measured by support for four sync targets (project `.vscode/settings.json`, workspace settings, existing custom dictionary, new dictionary file), by watching `cSpell.userWords` configuration changes and responding within one debounce cycle.
-- Engineered **sub-second incremental sync** with debounced file watchers and a two-tier settings cache (30 s TTL), as measured by processing only the changed settings file rather than all workspace folders on each keystroke.
+- Engineered **one-second incremental sync** with a debounced file watcher and a two-tier cache (60 s for extension configuration, 30 s for parsed `settings.json`), as measured by processing only the changed settings file rather than all workspace folders.
 
 ---
 
@@ -60,11 +60,11 @@ You add custom words to `.vscode/settings.json` in each project. Switch to a new
 | Metric | Value |
 |--------|-------|
 | Sync sources | 4 (project settings, custom dicts, language settings, combined.txt) |
-| Sync targets | 4 (global, project, workspace, new custom dictionary) |
-| Bundle size | ~30 KB minified — zero runtime npm dependencies |
-| Startup overhead | One debounced read of `.vscode/settings.json` per folder |
+| Sync targets | 4 (project settings, workspace settings, existing custom dictionary, new dictionary file) |
+| Bundle size | ~19 KB minified (19,052 bytes in the v1.1.0 VSIX) — zero runtime npm dependencies |
+| Startup overhead | One pass over all four sources per workspace folder, `initialSyncDelay` (5 s) after activation |
 | Activation event | `onStartupFinished` — never delays editor startup |
-| Settings cache TTL | 30 s (avoids re-parsing unchanged JSON) |
+| Cache TTLs | 30 s for parsed `settings.json`, 60 s for extension configuration |
 
 ---
 
@@ -134,12 +134,22 @@ A **status bar item** (`$(sync) cSpell Sync`) appears in the bottom-right and tr
 
 ## Working with combined.txt
 
-Drop a `combined.txt` file anywhere in your workspace with one word per line (or comma/space separated). The extension detects it, prompts you to process-and-remove or keep it, then adds all words to your global dictionary. Useful for bulk-importing word lists without editing settings files directly.
+Drop a `combined.txt` file with one word per line (or comma/space separated) and its words are added to your global dictionary. Useful for bulk-importing word lists without editing settings files directly.
 
-Disable auto-remove per folder:
+A file watcher picks up newly created `combined.txt` files anywhere in the workspace. The startup and manual syncs only look for `combined.txt` in each workspace folder's root.
+
+When the watcher sees a new file and `showNotifications` is on, you are prompted to **Process and Remove** or **Keep**. Processing adds the words and deletes the file — there is no process-and-keep. With notifications off, or when the file is picked up by a startup or manual sync instead of the watcher, it is processed and deleted without a prompt.
+
+Choosing **Keep** writes the following into that folder's `.vscode/settings.json`, which makes the extension skip `combined.txt` in that folder entirely — the file stays and its words are not synced:
 ```json
 { "cspell-sync.combined-auto-remove": false }
 ```
+
+---
+
+## How words are merged
+
+Every sync is additive. Words not already present are appended and the whole list is re-sorted alphabetically (case-insensitive); nothing is removed or overwritten on either side. Global→project sync writes `.vscode/settings.json` with `JSON.stringify(…, null, 4)`, so comments and custom formatting in that file are not preserved.
 
 ---
 
