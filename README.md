@@ -168,3 +168,7 @@ Every sync is additive. Words not already present are appended and the whole lis
 - [GitHub Repository](https://github.com/Life-Experimentalist/cspell-sync) — source code, issues, PRs
 - [CHANGELOG](CHANGELOG.md) — version history
 - [Issue Tracker](https://github.com/Life-Experimentalist/cspell-sync/issues) — bug reports and feature requests
+
+---
+
+Built by [Krishna GSVV](https://vkrishna04.me). Project page: [vkrishna04.me/projects/cspell-sync](https://vkrishna04.me/projects/cspell-sync).
